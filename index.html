@@ -238,11 +238,32 @@ function desenharRel(){
   <div class="row between"><span>Mão de obra</span><span class="money">${brl(e.mo/100)}</span></div>
   ${func||e.nome!=="Não atribuído"?`<div class="row between"><span>Parte do funcionário (50%)</span><span class="money ok">${brl(func/100)}</span></div>
   <div class="row between"><span>Parte do Paulo (50%)</span><span class="money">${brl((e.mo-func)/100)}</span></div>`:'<div class="muted">Atribua um responsável para dividir.</div>'}</div>`}).join("");
+ const cent=v=>Math.round(Number(v||0)*100);
+ const pecas=sai.reduce((t,o)=>t+cent(o.pecas),0)/100;
+ const comissao=[...eq.values()].reduce((t,e)=>t+(e.nome==="Não atribuído"?0:Math.round(e.mo/2)),0)/100;
+ const linha=(n,v)=>`<div class="row between"><span>${n}</span><span class="money">${v}</span></div>`;
+ const valores=!admin()?"":`<div class="card">${linha("<b>Valor bruto</b>",brl(total))}${linha("(−) Peças",brl(pecas))}${linha("(−) Parte dos funcionários",brl(comissao))}${linha("<b>Valor líquido da oficina</b>",brl((cent(total)-cent(pecas)-cent(comissao))/100))}</div>`;
+ // movimento: no relatório diário usa o mês inteiro, para haver o que comparar
+ let movimento="";
+ if(admin()){
+  const [a,m]=$("ref").value.split("-").map(Number);
+  const de=periodo==="dia"?new Date(a,m-1,1).getTime():i,ate=periodo==="dia"?new Date(a,m,1).getTime():f;
+  const q=$("fRel").value,l=ordens.filter(o=>!o.cancelado&&o.entrada>=de&&o.entrada<ate&&(!q||chaveMec(o)===q));
+  if(l.length){
+   const sem=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"],n=Array(7).fill(0),datas=new Map();
+   l.forEach(o=>{const d=new Date(o.entrada);n[d.getDay()]++;const k=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();datas.set(k,(datas.get(k)||0)+1)});
+   const max=Math.max(...n),carros=v=>v+(v===1?" carro":" carros");
+   movimento=`<h2>Movimento ${periodo==="semana"?"da semana":"do mês"}</h2><div class="card stack">${[1,2,3,4,5,6,0].map(d=>`<div>${linha(sem[d],carros(n[d]))}<div style="height:8px;border-radius:4px;background:var(--amber);width:${n[d]/max*100}%"></div></div>`).join("")}</div>
+   <div class="card"><b>Dias com mais movimento</b>${[...datas].sort((x,y)=>y[1]-x[1]||y[0]-x[0]).slice(0,5).map(([t,v])=>linha(sem[new Date(t).getDay()]+", "+dia(t),carros(v))).join("")}</div>`;
+  }
+ }
  const semMO=sai.filter(o=>o.maoObra==null||o.maoObra==="").length;
  const aReceber=sai.filter(o=>o.pagamento==="A receber").length;
  $("relatorio").innerHTML=`<h2>${periodo==="dia"?dia(i):dia(i)+" a "+dia(f-1)}</h2>
- <div class="stats"><div class="card">Entradas<b>${ent.length}</b></div><div class="card">Saídas<b>${sai.length}</b></div><div class="card">Faturado<b>${brl(total)}</b></div></div>
+ <div class="stats"><div class="card">Entradas<b>${ent.length}</b></div><div class="card">Saídas<b>${sai.length}</b></div><div class="card">${admin()?"Bruto":"Total"}<b>${brl(total)}</b></div></div>
+ ${valores}
  ${Object.keys(formas).length?`<div class="card">${Object.entries(formas).map(([k,v])=>`<div class="row between"><span>${esc(k)}</span><span class="money">${brl(v)}</span></div>`).join("")}</div>`:""}
+ ${movimento}
  ${equipe?`<h2>Divisão da mão de obra</h2>${equipe}`:""}
  ${semMO?`<div class="card muted">${semMO} saída(s) sem mão de obra informada. Use Editar para completar.</div>`:""}
  ${aReceber?`<div class="card muted">Atenção: ${aReceber} saída(s) ainda "A receber" estão incluídas nos valores.</div>`:""}
