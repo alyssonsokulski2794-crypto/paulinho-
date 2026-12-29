@@ -156,7 +156,7 @@ function ficha(o){
  <div><b>Problema:</b> ${esc(o.defeito)}</div>
  ${o.saida?`<div><b>Serviço:</b> ${esc(o.servico)}</div>${o.obs?`<div><b>Informações:</b> ${esc(o.obs)}</div>`:""}<div class="money">${brl(o.valor)} · ${esc(o.pagamento)}</div>`:""}
  ${o.cancelado?`<div><b>Cancelado em ${dt(o.cancelado.em)}:</b> ${esc(o.cancelado.motivo)}</div>`:`<div class="row">
- ${o.saida?!meu?"":`<button class="btn main" data-acao="recibo" data-id="${esc(o.id)}">Ver recibo</button>`:`${meu||livre?`<button class="btn main" data-acao="saida" data-id="${esc(o.id)}">Registrar saída</button>`:""}${!livre?"":`<button class="btn" data-acao="pegar" data-id="${esc(o.id)}">Pegar este carro</button>`}`}
+ ${o.saida?!meu?"":`<button class="btn main" data-acao="recibo" data-id="${esc(o.id)}">Ver recibo</button>`:`${meu||livre?`<button class="btn main" data-acao="saida" data-id="${esc(o.id)}">Registrar saída</button>`:""}${nomeMec(o)&&meu?`<button class="btn" data-acao="devolver" data-id="${esc(o.id)}">Devolver carro</button>`:""}${!livre?"":`<button class="btn" data-acao="pegar" data-id="${esc(o.id)}">Pegar este carro</button>`}`}
  ${admin()?`<button class="btn" data-acao="editar" data-id="${esc(o.id)}">Editar</button>
  <button class="btn del" data-acao="cancelar" data-id="${esc(o.id)}">Cancelar</button>`:""}
  </div>`}</div>`;
@@ -388,6 +388,10 @@ document.addEventListener("click",async e=>{
   const nome=$("eu").value.trim();
   if(!nome){aviso("Escreva seu nome em Meu nome antes de pegar o carro.");$("eu").focus();return}
   try{await salvar({...o,mecanico:nome,mecanicoUid:eu.id});aviso("")}catch{falha()}
+ }
+ else if(a==="devolver"&&o){
+  if(!b.dataset.sim){b.dataset.sim=1;b.textContent="Toque de novo para devolver";return}
+  try{await salvar({...o,mecanico:"",mecanicoUid:null});aviso("")}catch{falha()}
  }
  else if(a==="fechar-caixa"){
   if(!b.dataset.sim){b.dataset.sim=1;b.textContent="Toque de novo para confirmar";return}
