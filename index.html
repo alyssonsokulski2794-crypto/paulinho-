@@ -156,7 +156,7 @@ function ficha(o){
  <div class="muted">${o.km?"Km "+esc(o.km)+" · ":""}Entrada ${dt(o.entrada)}${o.saida?" · Saída "+dt(o.saida):""}</div>
  <div><b>Responsável:</b> ${esc(o.mecanico||"Não atribuído")}</div>
  <div><b>Problema:</b> ${esc(o.defeito)}</div>
- ${o.saida?`<div><b>Serviço:</b> ${esc(o.servico)}</div>${o.obs?`<div><b>Informações:</b> ${esc(o.obs)}</div>`:""}<div class="money">${brl(o.valor)} · ${esc(o.pagamento)}</div>`:""}
+ ${o.saida?`<div><b>Serviço:</b> ${esc(o.servico)}</div>${o.obs?`<div><b>Informações:</b> ${esc(o.obs)}</div>`:""}${meu?`<div class="money">${brl(o.valor)} · ${esc(o.pagamento)}</div>`:""}`:""}
  ${o.cancelado?`<div><b>Cancelado em ${dt(o.cancelado.em)}:</b> ${esc(o.cancelado.motivo)}</div>`:`<div class="row">
  ${o.saida?!meu?"":`<button class="btn main" data-acao="recibo" data-id="${esc(o.id)}">Ver recibo</button>`:`${meu||livre?`<button class="btn main" data-acao="saida" data-id="${esc(o.id)}">Registrar saída</button>`:""}${nomeMec(o)&&meu?`<button class="btn" data-acao="devolver" data-id="${esc(o.id)}">Devolver carro</button>`:""}${!livre?"":`<button class="btn" data-acao="pegar" data-id="${esc(o.id)}">Pegar este carro</button>`}`}
  ${admin()?`<button class="btn" data-acao="editar" data-id="${esc(o.id)}">Editar</button>
@@ -194,7 +194,7 @@ function desenhar(){
  const abertos=validos.filter(o=>sit==="todos"||(sit==="feito")===!!o.saida).sort((a,b)=>!!a.saida-!!b.saida||(b.saida||b.entrada)-(a.saida||a.entrada));
  $("abertos").innerHTML=abertos.map(ficha).join("")||vazio(sit!=="fazer"?"Nenhum carro nesse filtro.":q==="@meus"&&!eu?"Escreva seu nome acima para ver os seus carros.":q?"Nenhum carro aberto nesse filtro.":"Nenhum carro aguardando saída. Primeiro registre o carro na aba Entrada. Os que já saíram estão nas abas Recibos e Buscar.");
  desenharBusca();
- const rec=ordens.filter(o=>o.saida&&!o.cancelado).sort((a,b)=>b.saida-a.saida);
+ const rec=ordens.filter(o=>o.saida&&!o.cancelado&&(admin()||o.mecanicoUid===eu.id)).sort((a,b)=>b.saida-a.saida);
  $("listaRecibos").innerHTML=rec.map(o=>`<div class="card row between">
   <div><b>Recibo nº ${esc(o.num)}</b> · ${esc(o.placa)}<div class="muted">${dia(o.saida)} · ${esc(o.cliente)}</div><div class="money">${brl(o.valor)}</div></div>
   <button class="btn" data-acao="recibo" data-id="${esc(o.id)}">Abrir</button></div>`).join("")||vazio("Os recibos são criados quando você registra a saída de um carro.");
@@ -211,7 +211,7 @@ function desenharBusca(){
  $("historico").innerHTML=placas.length?resumo+placas.map(p=>{
   const l=ordens.filter(o=>o.placa===p).sort((a,b)=>b.entrada-a.entrada);
   const total=l.reduce((s,o)=>s+(o.saida&&!o.cancelado?Number(o.valor):0),0);
-  return `<h2>${esc(p)} · ${l.length} ${l.length>1?"visitas":"visita"} · ${brl(total)}</h2>`+l.map(ficha).join("");
+  return `<h2>${esc(p)} · ${l.length} ${l.length>1?"visitas":"visita"}${admin()?" · "+brl(total):""}</h2>`+l.map(ficha).join("");
  }).join(""):vazio("Nenhum registro com essa placa ou nome.");
 }
 
@@ -314,11 +314,7 @@ Responsável: ${o.mecanico||"-"}
 Garantia: ${o.garantia||"-"}${o.obs?"\nInformações: "+o.obs:""}
 
 ${o.maoObra!=null?"Mão de obra: "+brl(o.maoObra)+"\nPeças: "+brl(o.pecas)+"\n":""}VALOR: ${brl(o.valor)}
-Pagamento: ${o.pagamento}
-
-
-______________________________
-Autoelétrica Paulinho`;
+Pagamento: ${o.pagamento}`;
 }
 function imagemRecibo(o){
  const c=document.createElement("canvas"),x=c.getContext("2d"),W=800,linhas=[];
@@ -334,7 +330,7 @@ function imagemRecibo(o){
  return new Promise(r=>c.toBlob(r,"image/png"));
 }
 
-function abrir(html){dlg.innerHTML=html;dlg.showModal()}
+function abrir(html){if(dlg.open)dlg.close();dlg.innerHTML=html;dlg.showModal()}
 function recibo(o){
  abrir(`<div class="stack"><pre id="txt">${esc(textoRecibo(o))}</pre>
  <form id="fDlg" class="stack" data-id="${esc(o.id)}" data-tipo="recibo">
@@ -343,7 +339,7 @@ function recibo(o){
  <button class="btn main">Salvar no recibo</button></form><div class="row">
  <button class="btn" data-acao="copiar">Copiar para WhatsApp</button>
  ${downloads?`<button class="btn" data-acao="baixar" data-id="${esc(o.id)}">Baixar imagem</button>`:""}
- <button class="btn" data-acao="fechar">Fechar</button></div><div id="msg" class="muted"></div></div>`);
+ <button class="btn" data-acao="fechar">Fechar</button>${admin()?`<button class="btn del" data-acao="cancelar" data-id="${esc(o.id)}">Cancelar serviço</button>`:""}</div><div id="msg" class="muted"></div></div>`);
 }
 const din='type="number" step="0.01" min="0" inputmode="decimal"';
 const campo=(n,rot,v,extra="")=>`<label>${rot}<input name="${n}" value="${esc(v)}" ${extra}></label>`;
@@ -462,9 +458,16 @@ const h=new Date(),z=n=>String(n).padStart(2,"0");
 $("ref").value=`${h.getFullYear()}-${z(h.getMonth()+1)}-${z(h.getDate())}`;
 
 function desenharUsuarios(){
- $("equipeAdm").innerHTML=!admin()?"":usuarios.filter(u=>u.id!==eu.id).map(u=>`<div class="card row between"><span><b>${esc(u.nome)}</b> <span class="muted">${esc(u.email)} · ${u.ativo?"liberado":"aguardando liberação"}</span></span><button class="btn ${u.ativo?"del":"main"}" data-user="${esc(u.id)}">${u.ativo?"Bloquear":"Liberar acesso"}</button></div>`).join("");
+ $("equipeAdm").innerHTML=!admin()?"":usuarios.filter(u=>u.id!==eu.id).map(u=>`<div class="card row between"><span><b>${esc(u.nome)}</b> <span class="muted">${esc(u.email)} · ${u.ativo?(u.admin?"administrador":"funcionário"):"aguardando liberação"}</span></span>${u.ativo?`<button class="btn" data-papel="${esc(u.id)}">${u.admin?"Tornar funcionário":"Tornar administrador"}</button>`:""}<button class="btn ${u.ativo?"del":"main"}" data-user="${esc(u.id)}">${u.ativo?"Bloquear":"Liberar acesso"}</button></div>`).join("");
 }
 document.addEventListener("click",async e=>{
+ const t=e.target.closest("[data-papel]");
+ if(t){
+  if(!t.dataset.sim){t.dataset.sim=1;t.textContent="Toque de novo para confirmar";return}
+  const x=usuarios.find(x=>x.id===t.dataset.papel);
+  try{await db.doc("usuarios/"+x.id).update({admin:!x.admin})}catch{falha()}
+  return;
+ }
  const b=e.target.closest("[data-user]");if(!b)return;
  const u=usuarios.find(x=>x.id===b.dataset.user);
  try{await db.doc("usuarios/"+u.id).update({ativo:!u.ativo})}catch{falha()}
@@ -473,7 +476,7 @@ const erro=()=>aviso("Não foi possível carregar os dados. Confira a internet e
 function ligar(){
  nav(true);$("eu").value=eu.nome;$("eu").readOnly=true;$("quem").textContent=eu.nome+(admin()?" · administrador":"");
  const col=db.collection("ordens"),partes=[];
- const consultas=admin()?[col]:[col.where("saida","==",null),col.where("mecanicoUid","==",eu.id)];
+ const consultas=admin()?[col]:[col.where("saida","==",null),col.where("mecanicoUid","==",eu.id),col.where("saida",">=",Date.now()-30*864e5)];
  consultas.forEach((q,i)=>parar.push(q.onSnapshot(s=>{
   partes[i]=s.docs.map(d=>({...d.data(),id:d.id}));
   ordens=[...new Map(partes.flat().map(o=>[o.id,o])).values()];
@@ -511,7 +514,7 @@ else{
    }
    const u={id:user.uid,...d.data()};
    if(!u.ativo){msg("Cadastro criado. Aguarde o administrador liberar seu acesso.");if(ligado)location.reload();return}
-   if(ligado)return;
+   if(ligado){if(!!u.admin!==!!eu.admin)location.reload();return}
    ligado=true;eu=u;usuarios=[u];$("login").hidden=true;document.querySelector("main").hidden=false;ligar();
   },()=>msg("Não foi possível ler seu cadastro. Confira as regras do Firestore."));
   parar.push(fim);
