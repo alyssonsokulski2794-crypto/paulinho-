@@ -94,9 +94,11 @@ body{margin:0}
 </section>
 
 <section id="saidas" hidden>
-<h2>Na oficina agora</h2>
+<h2>Carros por funcionário</h2>
 <label>Meu nome (quem está usando este aparelho)<input id="eu" list="equipe" autocomplete="off"></label>
 <label>Mostrar carros de<select id="filtro"></select></label>
+<label>Situação<select id="sit"><option value="fazer">A fazer (no pátio)</option><option value="feito">Feitos (finalizados)</option><option value="todos">A fazer e feitos</option></select></label>
+<div id="resumo" class="card"></div>
 <datalist id="equipe"></datalist>
 <div id="abertos" class="stack"></div>
 </section>
@@ -185,8 +187,12 @@ function desenhar(){
  const q=$("filtro").value;
  const eu=chaveMec({mecanico:$("eu").value});
  const meu=o=>!q||(q==="@meus"?!!eu&&chaveMec(o)===eu:q==="@livre"?!nomeMec(o):chaveMec(o)===q);
- const abertos=ordens.filter(o=>!o.saida&&!o.cancelado&&meu(o)).sort((a,b)=>b.entrada-a.entrada);
- $("abertos").innerHTML=abertos.map(ficha).join("")||vazio(q==="@meus"&&!eu?"Escreva seu nome acima para ver os seus carros.":q?"Nenhum carro aberto nesse filtro.":"Nenhum carro aguardando saída. Primeiro registre o carro na aba Entrada. Os que já saíram estão nas abas Recibos e Buscar.");
+ const sit=$("sit").value,validos=ordens.filter(o=>!o.cancelado&&meu(o));
+ const porFunc=new Map();
+ validos.forEach(o=>{const k=chaveMec(o),e=porFunc.get(k)||{nome:nomeMec(o)||"Sem responsável",a:0,f:0};o.saida?e.f++:e.a++;porFunc.set(k,e)});
+ $("resumo").innerHTML=[...porFunc.values()].map(e=>`<div class="row between"><b>${esc(e.nome)}</b><span>${e.a} a fazer · ${e.f} ${e.f===1?"feito":"feitos"}</span></div>`).join("")||'<span class="muted">Nenhum carro nesse filtro.</span>';
+ const abertos=validos.filter(o=>sit==="todos"||(sit==="feito")===!!o.saida).sort((a,b)=>!!a.saida-!!b.saida||(b.saida||b.entrada)-(a.saida||a.entrada));
+ $("abertos").innerHTML=abertos.map(ficha).join("")||vazio(sit!=="fazer"?"Nenhum carro nesse filtro.":q==="@meus"&&!eu?"Escreva seu nome acima para ver os seus carros.":q?"Nenhum carro aberto nesse filtro.":"Nenhum carro aguardando saída. Primeiro registre o carro na aba Entrada. Os que já saíram estão nas abas Recibos e Buscar.");
  desenharBusca();
  const rec=ordens.filter(o=>o.saida&&!o.cancelado).sort((a,b)=>b.saida-a.saida);
  $("listaRecibos").innerHTML=rec.map(o=>`<div class="card row between">
@@ -449,6 +455,7 @@ $("placa").addEventListener("input",()=>{
 });
 $("busca").addEventListener("input",desenharBusca);
 $("filtro").addEventListener("change",desenhar);
+$("sit").addEventListener("change",desenhar);
 $("fRel").addEventListener("change",desenharRel);
 $("ref").addEventListener("input",desenharRel);
 const h=new Date(),z=n=>String(n).padStart(2,"0");
