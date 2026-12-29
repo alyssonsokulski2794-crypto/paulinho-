@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autoelétrica Paulinho</title>
+<meta name="claude:search" content="Sistema de oficina para autoelétrica: registra entrada e saída de veículos, busca o histórico pela placa, gera recibos e mostra relatórios diário, semanal e mensal.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+/* layout: faixa azul com abas, uma coluna central, listas em fichas */
+:root{--bg:#eef1f6;--card:#fff;--fg:#14213d;--muted:#5b6780;--line:#d5dbe7;--navy:#0f2247;--amber:#ffc21a;--ok:#1d7a4c;--bad:#b3261e;
+--d:"Barlow Condensed","Arial Narrow",sans-serif;--t:Barlow,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1326;--card:#14203a;--fg:#e8ecf5;--muted:#9aa6c0;--line:#2a3858;--navy:#08101f;--ok:#63cf98;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1326;--card:#14203a;--fg:#e8ecf5;--muted:#9aa6c0;--line:#2a3858;--navy:#08101f;--ok:#63cf98;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--t)}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--navy);color:#fff;border-bottom:4px solid var(--amber)}
+h1{font:700 30px/1 var(--d);margin:0;padding-block:16px 10px}h1 span{color:var(--amber)}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding-bottom:8px}
+nav button{background:none;border:0;border-radius:6px;color:#fff;font:600 13.5px var(--t);padding:9px 0}
+nav button[aria-selected="true"]{background:var(--amber);color:#14213d}
+main{padding-block:16px 48px}
+section,.stack{display:grid;gap:12px}
+h2{font:700 22px var(--d);margin:8px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+label{display:grid;gap:3px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+input,select,textarea{width:100%;min-width:0;font:16px var(--t);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px}
+.full{grid-column:1/-1}
+.btn{font:600 15px var(--t);border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;cursor:pointer}
+.btn.main{background:var(--amber);border-color:var(--amber);color:#14213d}
+.btn.del{color:var(--bad)}
+.btn:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.plate{display:inline-block;background:#fff;color:#111;border:2px solid #111;border-top:8px solid #1747a6;border-radius:5px;font:700 22px/1.2 var(--d);letter-spacing:.12em;padding:0 8px}
+.muted{color:var(--muted);font-size:14px}
+.money{font-variant-numeric:tabular-nums;font-weight:600}
+.ok{color:var(--ok);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats .card{padding:10px}.stats b{display:block;font:700 24px var(--d)}
+#aviso{background:var(--amber);color:#14213d;padding:10px 14px;border-radius:7px;font-weight:600}
+dialog{width:min(520px,calc(100% - 24px));max-height:90%;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+pre{white-space:pre-wrap;font:15px/1.5 var(--t);background:var(--bg);border-radius:7px;padding:12px;margin:0}
+[hidden]{display:none!important}
+body{margin:0}
+</style></head><body>
+
+
+<header><div class="wrap">
+<h1>Autoelétrica <span>Paulinho</span></h1>
+<nav role="tablist" hidden>
+<button data-tab="oficina" aria-selected="true">Entrada</button>
+<button data-tab="saidas" aria-selected="false">Pátio</button>
+<button data-tab="consulta" aria-selected="false">Buscar</button>
+<button data-tab="recibos" aria-selected="false">Recibos</button>
+<button data-tab="rel" aria-selected="false">Relatórios</button>
+</nav>
+</div></header>
+
+<form id="login" class="wrap stack" style="padding-block:16px">
+<h2>Entrar</h2>
+<label>Seu nome (só no primeiro acesso)<input id="lNome" autocomplete="name"></label>
+<label>E-mail<input id="lEmail" type="email" required autocomplete="username"></label>
+<label>Senha (6 caracteres ou mais)<input id="lSenha" type="password" required minlength="6" autocomplete="current-password"></label>
+<button class="btn main">Entrar</button>
+<button type="button" class="btn" id="bCriar">Criar meu acesso</button>
+<div id="lMsg" class="muted"></div>
+</form>
+
+<main class="wrap stack" hidden>
+<div class="row between"><span id="quem" class="muted"></span><button class="btn" id="bSair">Sair</button></div>
+<div id="equipeAdm" class="stack"></div>
+<div id="aviso">Carregando os registros…</div>
+
+<section id="oficina">
+<form id="fEntrada" class="card stack">
+<h2>Entrada de veículo</h2>
+<div class="grid">
+<label>Placa<input id="placa" required maxlength="8" autocomplete="off" style="text-transform:uppercase"></label>
+<label>Modelo do carro<input id="modelo" required></label>
+<label>Cor<input id="cor"></label>
+<label>Ano<input id="ano" inputmode="numeric" maxlength="9"></label>
+<label>Quilometragem (km)<input id="km" inputmode="numeric" maxlength="9"></label>
+<label>Nome do cliente<input id="cliente" required></label>
+<label>Telefone / WhatsApp<input id="telefone" type="tel"></label>
+<label class="full">Mecânico / eletricista responsável<input id="mecanico" list="equipe" autocomplete="off"></label>
+<label class="full">Problema relatado<textarea id="defeito" rows="2" required></textarea></label>
+</div>
+<div id="conhecido" class="muted"></div>
+<button class="btn main" id="bEntrar" disabled>Registrar entrada</button>
+</form>
+</section>
+
+<section id="saidas" hidden>
+<h2>Na oficina agora</h2>
+<label>Meu nome (quem está usando este aparelho)<input id="eu" list="equipe" autocomplete="off"></label>
+<label>Mostrar carros de<select id="filtro"></select></label>
+<datalist id="equipe"></datalist>
+<div id="abertos" class="stack"></div>
+</section>
+
+<section id="consulta" hidden>
+<label>Placa ou nome do cliente<input id="busca" autocomplete="off"></label>
+<div id="historico" class="stack"></div>
+</section>
+
+<section id="recibos" hidden>
+<div id="listaRecibos" class="stack"></div>
+</section>
+
+<section id="rel" hidden>
+<div class="row">
+<button class="btn" data-per="dia">Diário</button>
+<button class="btn" data-per="semana">Semanal</button>
+<button class="btn" data-per="mes">Mensal</button>
+</div>
+<label>Data de referência<input type="date" id="ref"></label>
+<label>Funcionário<select id="fRel"></select></label>
+<div id="caixa" class="card stack"></div>
+<div id="relatorio" class="stack"></div>
+</section>
+</main>
+
+<dialog id="dlg"></dialog>
+
+<script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+const brl=v=>(Number(v)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const dt=t=>t?new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+const dia=t=>new Date(t).toLocaleDateString("pt-BR");
+let db=null,ordens=[],caixas=[],periodo="dia",eu=null,usuarios=[],parar=[];
+const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
+const admin=()=>!!eu?.admin;
+const uidDe=nome=>usuarios.find(u=>u.ativo&&chaveMec({mecanico:u.nome})===chaveMec({mecanico:nome}))?.id||null;
+const dlg=$("dlg");
+
+function aviso(msg){$("aviso").textContent=msg||"";$("aviso").hidden=!msg}
+function falha(){aviso("Não foi possível salvar. Confira a internet e se você tem permissão, e tente de novo.");scrollTo(0,0)}
+
+const plate=p=>`<span class="plate">${esc(p)}</span>`;
+function ficha(o){
+ const meu=admin()||o.mecanicoUid===eu.id,livre=!o.mecanicoUid;
+ return `<div class="card stack">
+ <div class="row between">${plate(o.placa)}<span class="${o.saida?"ok":"muted"}">${o.cancelado?"Cancelado":o.saida?"Entregue":"Na oficina"}</span></div>
+ <div><b>${esc(o.modelo)}</b> ${esc(o.cor)} ${esc(o.ano)}<div class="muted">${esc(o.cliente)} ${esc(o.telefone)}</div></div>
+ <div class="muted">${o.km?"Km "+esc(o.km)+" · ":""}Entrada ${dt(o.entrada)}${o.saida?" · Saída "+dt(o.saida):""}</div>
+ <div><b>Responsável:</b> ${esc(o.mecanico||"Não atribuído")}</div>
+ <div><b>Problema:</b> ${esc(o.defeito)}</div>
+ ${o.saida?`<div><b>Serviço:</b> ${esc(o.servico)}</div>${o.obs?`<div><b>Informações:</b> ${esc(o.obs)}</div>`:""}<div class="money">${brl(o.valor)} · ${esc(o.pagamento)}</div>`:""}
+ ${o.cancelado?`<div><b>Cancelado em ${dt(o.cancelado.em)}:</b> ${esc(o.cancelado.motivo)}</div>`:`<div class="row">
+ ${o.saida?!meu?"":`<button class="btn main" data-acao="recibo" data-id="${esc(o.id)}">Ver recibo</button>`:`${meu||livre?`<button class="btn main" data-acao="saida" data-id="${esc(o.id)}">Registrar saída</button>`:""}${!livre?"":`<button class="btn" data-acao="pegar" data-id="${esc(o.id)}">Pegar este carro</button>`}`}
+ ${admin()?`<button class="btn" data-acao="editar" data-id="${esc(o.id)}">Editar</button>
+ <button class="btn del" data-acao="cancelar" data-id="${esc(o.id)}">Cancelar</button>`:""}
+ </div>`}</div>`;
+}
+const vazio=t=>`<div class="card muted">${t}</div>`;
+
+const nomeMec=o=>String(o.mecanico||"").trim().replace(/\s+/g," ");
+const chaveMec=o=>nomeMec(o).toLocaleLowerCase("pt-BR");
+function desenharEquipe(){
+ const m=new Map();
+ usuarios.forEach(u=>{if(u.ativo)m.set(chaveMec({mecanico:u.nome}),u.nome)});
+ ordens.forEach(o=>{if(nomeMec(o))m.set(chaveMec(o),nomeMec(o))});
+ const atual=$("filtro").value;
+ $("equipe").innerHTML=[...m.values()].map(n=>`<option value="${esc(n)}">`).join("");
+ const nomes=[...m].map(([k,n])=>`<option value="${esc(k)}">${esc(n)}</option>`).join("");
+ $("filtro").innerHTML='<option value="">Todos</option><option value="@meus">Meus carros</option><option value="@livre">Sem responsável</option>'+nomes;
+ $("filtro").value=m.has(atual)||atual.startsWith("@")?atual:"";
+ const rel=$("fRel").value;
+ $("fRel").innerHTML='<option value="">Todos</option>'+nomes;
+ $("fRel").value=m.has(rel)?rel:"";
+ if(!admin()){const k=chaveMec({mecanico:eu.nome});$("fRel").innerHTML=`<option value="${esc(k)}">${esc(eu.nome)}</option>`}
+ $("fRel").disabled=!admin();
+}
+function desenhar(){
+ desenharEquipe();
+ const q=$("filtro").value;
+ const eu=chaveMec({mecanico:$("eu").value});
+ const meu=o=>!q||(q==="@meus"?!!eu&&chaveMec(o)===eu:q==="@livre"?!nomeMec(o):chaveMec(o)===q);
+ const abertos=ordens.filter(o=>!o.saida&&!o.cancelado&&meu(o)).sort((a,b)=>b.entrada-a.entrada);
+ $("abertos").innerHTML=abertos.map(ficha).join("")||vazio(q==="@meus"&&!eu?"Escreva seu nome acima para ver os seus carros.":q?"Nenhum carro aberto nesse filtro.":"Nenhum carro aguardando saída. Primeiro registre o carro na aba Entrada. Os que já saíram estão nas abas Recibos e Buscar.");
+ desenharBusca();
+ const rec=ordens.filter(o=>o.saida&&!o.cancelado).sort((a,b)=>b.saida-a.saida);
+ $("listaRecibos").innerHTML=rec.map(o=>`<div class="card row between">
+  <div><b>Recibo nº ${esc(o.num)}</b> · ${esc(o.placa)}<div class="muted">${dia(o.saida)} · ${esc(o.cliente)}</div><div class="money">${brl(o.valor)}</div></div>
+  <button class="btn" data-acao="recibo" data-id="${esc(o.id)}">Abrir</button></div>`).join("")||vazio("Os recibos são criados quando você registra a saída de um carro.");
+ desenharRel();
+}
+
+const sem=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+function desenharBusca(){
+ const q=sem($("busca").value),pq=norm(q);
+ if(!q){$("historico").innerHTML=vazio("Digite a placa ou o nome do cliente para ver o histórico.");return}
+ const casa=o=>(pq&&o.placa.includes(pq))||sem(o.cliente).includes(q);
+ const placas=[...new Set([...ordens].sort((a,b)=>b.entrada-a.entrada).filter(casa).map(o=>o.placa))];
+ const resumo=placas.length>1?`<div class="card">${placas.length} carros encontrados<div class="row">${placas.map(plate).join("")}</div></div>`:"";
+ $("historico").innerHTML=placas.length?resumo+placas.map(p=>{
+  const l=ordens.filter(o=>o.placa===p).sort((a,b)=>b.entrada-a.entrada);
+  const total=l.reduce((s,o)=>s+(o.saida&&!o.cancelado?Number(o.valor):0),0);
+  return `<h2>${esc(p)} · ${l.length} ${l.length>1?"visitas":"visita"} · ${brl(total)}</h2>`+l.map(ficha).join("");
+ }).join(""):vazio("Nenhum registro com essa placa ou nome.");
+}
+
+function intervalo(){
+ const [a,m,d]=$("ref").value.split("-").map(Number);
+ let ini=new Date(a,m-1,d),fim;
+ if(periodo==="mes"){ini=new Date(a,m-1,1);fim=new Date(a,m,1)}
+ else{
+  if(periodo==="semana")ini.setDate(ini.getDate()-((ini.getDay()+6)%7));
+  fim=new Date(ini);fim.setDate(fim.getDate()+(periodo==="semana"?7:1));
+ }
+ return [ini.getTime(),fim.getTime()];
+}
+function dados(){
+ const [i,f]=intervalo(),dentro=t=>t&&t>=i&&t<f;
+ const q=$("fRel").value,base=ordens.filter(o=>!q||chaveMec(o)===q);
+ return {i,f,ent:base.filter(o=>!o.cancelado&&dentro(o.entrada)),sai:base.filter(o=>!o.cancelado&&dentro(o.saida)).sort((a,b)=>a.saida-b.saida),can:base.filter(o=>o.cancelado&&dentro(o.cancelado.em))};
+}
+function desenharRel(){
+ document.querySelectorAll("[data-per]").forEach(b=>b.classList.toggle("main",b.dataset.per===periodo));
+ if(!$("ref").value){$("relatorio").innerHTML=vazio("Escolha uma data.");return}
+ const {i,f,ent,sai,can}=dados();
+ desenharCaixa();
+ const total=sai.reduce((s,o)=>s+Number(o.valor||0),0),formas={};
+ sai.forEach(o=>formas[o.pagamento]=(formas[o.pagamento]||0)+Number(o.valor||0));
+ const eq=new Map();
+ sai.forEach(o=>{const k=chaveMec(o),e=eq.get(k)||{nome:nomeMec(o)||"Não atribuído",carros:0,mo:0};e.carros++;e.mo+=Math.round(Number(o.maoObra||0)*100);eq.set(k,e)});
+ const equipe=[...eq.values()].map(e=>{const func=nomeMec({mecanico:e.nome})==="Não atribuído"?0:Math.round(e.mo/2);
+  return `<div class="card"><div class="row between"><b>${esc(e.nome)}</b><span class="muted">${e.carros} ${e.carros>1?"carros":"carro"}</span></div>
+  <div class="row between"><span>Mão de obra</span><span class="money">${brl(e.mo/100)}</span></div>
+  ${func||e.nome!=="Não atribuído"?`<div class="row between"><span>Parte do funcionário (50%)</span><span class="money ok">${brl(func/100)}</span></div>
+  <div class="row between"><span>Parte do Paulo (50%)</span><span class="money">${brl((e.mo-func)/100)}</span></div>`:'<div class="muted">Atribua um responsável para dividir.</div>'}</div>`}).join("");
+ const semMO=sai.filter(o=>o.maoObra==null||o.maoObra==="").length;
+ const aReceber=sai.filter(o=>o.pagamento==="A receber").length;
+ $("relatorio").innerHTML=`<h2>${periodo==="dia"?dia(i):dia(i)+" a "+dia(f-1)}</h2>
+ <div class="stats"><div class="card">Entradas<b>${ent.length}</b></div><div class="card">Saídas<b>${sai.length}</b></div><div class="card">Faturado<b>${brl(total)}</b></div></div>
+ ${Object.keys(formas).length?`<div class="card">${Object.entries(formas).map(([k,v])=>`<div class="row between"><span>${esc(k)}</span><span class="money">${brl(v)}</span></div>`).join("")}</div>`:""}
+ ${equipe?`<h2>Divisão da mão de obra</h2>${equipe}`:""}
+ ${semMO?`<div class="card muted">${semMO} saída(s) sem mão de obra informada. Use Editar para completar.</div>`:""}
+ ${aReceber?`<div class="card muted">Atenção: ${aReceber} saída(s) ainda "A receber" estão incluídas nos valores.</div>`:""}
+ ${sai.length?"<h2>Serviços</h2>":""}
+ ${sai.map(o=>`<div class="card"><div class="row between"><b>${esc(o.placa)} · ${esc(o.modelo)}</b><span class="money">${brl(o.valor)}</span></div><div class="muted">${dt(o.saida)} · ${esc(nomeMec(o)||"Sem responsável")} · ${esc(o.servico)}</div></div>`).join("")||vazio("Nenhuma saída nesse período.")}
+ ${can.length?`<h2>Cancelados (${can.length})</h2>`+can.map(o=>`<div class="card"><b>${esc(o.placa)} · ${esc(o.modelo)}</b> ${o.saida?`<span class="muted">(já finalizado, ${brl(o.valor)})</span>`:'<span class="muted">(na fila)</span>'}<div>Motivo: ${esc(o.cancelado.motivo)}</div><div class="muted">${dt(o.cancelado.em)} · ${esc(o.cancelado.por||"Não informado")}</div></div>`).join(""):""}
+ ${downloads&&(ent.length||sai.length||can.length)?'<button class="btn" data-acao="csv">Baixar planilha do período</button>':""}`;
+}
+
+const noCaixa=()=>{const ja=new Set(caixas.flatMap(c=>c.ids));return ordens.filter(o=>o.saida&&!o.cancelado&&o.pagamento!=="A receber"&&!ja.has(o.id))};
+const soma=l=>l.reduce((s,o)=>s+Math.round(Number(o.valor||0)*100),0)/100;
+function desenharCaixa(){
+ $("caixa").hidden=!admin();
+ const l=noCaixa(),u=[...caixas].sort((a,b)=>b.em-a.em);
+ $("caixa").innerHTML=`<div class="row between"><b>Caixa aberto</b><span class="money">${brl(soma(l))}</span></div>
+ <button class="btn" data-acao="fechar-caixa" ${l.length&&db?"":"disabled"}>Fechar e zerar caixa</button>
+ <div class="muted">${u.length?"Últimos fechamentos:<br>"+u.slice(0,5).map(c=>`${dt(c.em)} · ${brl(c.total)}`).join("<br>"):"Nenhum fechamento ainda. O histórico dos serviços não é apagado."}</div>`;
+}
+function formCancelar(o){
+ abrir(`<form id="fDlg" class="stack" data-id="${esc(o.id)}" data-tipo="cancelar"><h2>Cancelar · ${esc(o.placa)}</h2>
+ <label>Motivo do cancelamento<textarea name="motivo" rows="3" required></textarea></label>
+ ${campo("por","Quem está cancelando",$("eu").value,"required")}
+ <div class="muted">O registro sai da fila e do faturamento e fica no relatório como cancelado.</div>
+ <div class="row"><button class="btn main">Confirmar cancelamento</button><button type="button" class="btn" data-acao="fechar">Voltar</button></div></form>`);
+}
+
+function textoRecibo(o){
+ return `AUTOELÉTRICA PAULINHO
+RECIBO Nº ${o.num}
+Data: ${dt(o.saida)}
+
+Cliente: ${o.cliente}
+Telefone: ${o.telefone||"-"}
+Veículo: ${o.modelo} ${o.cor||""} ${o.ano||""}
+Placa: ${o.placa}
+Km: ${o.km||"-"}
+
+Entrada: ${dt(o.entrada)}
+Problema: ${o.defeito}
+Serviço realizado: ${o.servico}
+Responsável: ${o.mecanico||"-"}
+Garantia: ${o.garantia||"-"}${o.obs?"\nInformações: "+o.obs:""}
+
+${o.maoObra!=null?"Mão de obra: "+brl(o.maoObra)+"\nPeças: "+brl(o.pecas)+"\n":""}VALOR: ${brl(o.valor)}
+Pagamento: ${o.pagamento}
+
+
+______________________________
+Autoelétrica Paulinho`;
+}
+function imagemRecibo(o){
+ const c=document.createElement("canvas"),x=c.getContext("2d"),W=800,linhas=[];
+ x.font="28px sans-serif";
+ textoRecibo(o).split("\n").forEach(par=>{
+  let l="";
+  for(const ch of par){if(x.measureText(l+ch).width>W-80){const k=l.lastIndexOf(" ");if(k>0){linhas.push(l.slice(0,k));l=l.slice(k+1)}else{linhas.push(l);l=""}}l+=ch}
+  linhas.push(l);
+ });
+ c.width=W;c.height=linhas.length*40+80;
+ x.fillStyle="#fff";x.fillRect(0,0,W,c.height);x.fillStyle="#111";
+ linhas.forEach((l,n)=>{x.font=(n<2?"bold ":"")+"28px sans-serif";x.fillText(l,40,70+n*40)});
+ return new Promise(r=>c.toBlob(r,"image/png"));
+}
+
+function abrir(html){dlg.innerHTML=html;dlg.showModal()}
+function recibo(o){
+ abrir(`<div class="stack"><pre id="txt">${esc(textoRecibo(o))}</pre>
+ <form id="fDlg" class="stack" data-id="${esc(o.id)}" data-tipo="recibo">
+ ${selPag(o.pagamento)}
+ <label>Informações no recibo<textarea name="obs" rows="3" placeholder="Ex.: peças trocadas, próxima revisão">${esc(o.obs)}</textarea></label>
+ <button class="btn main">Salvar no recibo</button></form><div class="row">
+ <button class="btn" data-acao="copiar">Copiar para WhatsApp</button>
+ ${downloads?`<button class="btn" data-acao="baixar" data-id="${esc(o.id)}">Baixar imagem</button>`:""}
+ <button class="btn" data-acao="fechar">Fechar</button></div><div id="msg" class="muted"></div></div>`);
+}
+const din='type="number" step="0.01" min="0" inputmode="decimal"';
+const campo=(n,rot,v,extra="")=>`<label>${rot}<input name="${n}" value="${esc(v)}" ${extra}></label>`;
+function selPag(v){
+ const l=["Pix","Dinheiro","Cartão de débito","Cartão de crédito","A receber"];
+ if(v&&!l.includes(v))l.push(v);
+ return `<label>Forma de pagamento<select name="pagamento">${l.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}</select></label>`;
+}
+function formSaida(o){
+ abrir(`<form id="fDlg" class="stack" data-id="${esc(o.id)}" data-tipo="saida"><h2>Saída · ${esc(o.placa)}</h2>
+ <label>Serviço realizado e peças<textarea name="servico" rows="3" required></textarea></label>
+ ${campo("mecanico","Mecânico / eletricista",o.mecanico,'list="equipe" required autocomplete="off"')}
+ ${campo("maoObra","Mão de obra (R$)","",din+" required")}
+ ${campo("pecas","Peças (R$)","0",din)}
+ ${selPag("Pix")}
+ ${campo("garantia","Garantia","90 dias")}
+ <label>Informações no recibo (opcional)<textarea name="obs" rows="2"></textarea></label>
+ <div class="row"><button class="btn main">Salvar e gerar recibo</button><button type="button" class="btn" data-acao="fechar">Cancelar</button></div></form>`);
+}
+function formEditar(o){
+ abrir(`<form id="fDlg" class="stack" data-id="${esc(o.id)}" data-tipo="editar"><h2>Editar registro</h2>
+ ${campo("placa","Placa",o.placa,"required")}${campo("modelo","Modelo",o.modelo,"required")}${campo("cor","Cor",o.cor)}${campo("ano","Ano",o.ano)}${campo("km","Quilometragem (km)",o.km,'inputmode="numeric"')}
+ ${campo("cliente","Cliente",o.cliente,"required")}${campo("telefone","Telefone",o.telefone)}${campo("mecanico","Mecânico / eletricista",o.mecanico,'list="equipe"')}${campo("defeito","Problema",o.defeito,"required")}
+ ${o.saida?campo("servico","Serviço",o.servico,"required")+campo("maoObra","Mão de obra (R$)",o.maoObra??"",din)+campo("pecas","Peças (R$)",o.pecas??o.valor,din)+selPag(o.pagamento)+campo("garantia","Garantia",o.garantia)+campo("obs","Informações no recibo",o.obs):""}
+ <div class="row"><button class="btn main">Salvar</button><button type="button" class="btn" data-acao="fechar">Cancelar</button></div></form>`);
+}
+
+async function salvar(o){
+ const {id,...d}=o;
+ d.mecanicoUid=admin()?uidDe(d.mecanico):(d.mecanicoUid===eu.id?eu.id:null);
+ if(!admin())d.mecanico=d.mecanicoUid?eu.nome:(d.mecanico||"");
+ await db.doc("ordens/"+id).set(d);
+}
+
+document.addEventListener("click",async e=>{
+ const tab=e.target.closest("[data-tab]");
+ if(tab){document.querySelectorAll("[data-tab]").forEach(b=>{const on=b===tab;b.setAttribute("aria-selected",on);$(b.dataset.tab).hidden=!on});return}
+ const per=e.target.closest("[data-per]");
+ if(per){periodo=per.dataset.per;desenharRel();return}
+ const b=e.target.closest("[data-acao]");if(!b)return;
+ const a=b.dataset.acao,o=ordens.find(x=>x.id===b.dataset.id);
+ if(a==="fechar")dlg.close();
+ else if(a==="saida"&&o)formSaida(o);
+ else if(a==="editar"&&o)formEditar(o);
+ else if(a==="recibo"&&o)recibo(o);
+ else if(a==="cancelar"&&o)formCancelar(o);
+ else if(a==="pegar"&&o){
+  const nome=$("eu").value.trim();
+  if(!nome){aviso("Escreva seu nome em Meu nome antes de pegar o carro.");$("eu").focus();return}
+  try{await salvar({...o,mecanico:nome,mecanicoUid:eu.id});aviso("")}catch{falha()}
+ }
+ else if(a==="fechar-caixa"){
+  if(!b.dataset.sim){b.dataset.sim=1;b.textContent="Toque de novo para confirmar";return}
+  const l=noCaixa();b.disabled=true;
+  try{await db.doc("caixas/"+Date.now().toString(36)).set({em:Date.now(),total:soma(l),ids:l.map(x=>x.id)})}catch{falha()}
+ }
+ else if(a==="copiar"){
+  try{await navigator.clipboard.writeText($("txt").textContent);$("msg").textContent="Copiado. Cole na conversa do cliente."}
+  catch{const r=document.createRange();r.selectNodeContents($("txt"));getSelection().removeAllRanges();getSelection().addRange(r);$("msg").textContent="Texto selecionado. Use a opção copiar."}
+ }
+ else if(a==="baixar"&&o){
+  try{await downloads.save({filename:`recibo ${o.num} ${o.placa}.png`,data:await imagemRecibo(o)})}catch{$("msg").textContent="A imagem não foi baixada."}
+ }
+ else if(a==="csv"){
+  const {ent,sai,can}=dados();
+  const cel=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const todos=[...new Set([...ent,...sai,...can])];
+  const l=[["Placa","Modelo","Km","Cliente","Entrada","Saída","Problema","Serviço","Valor","Pagamento","Informações","Responsável","Mão de obra","Peças","Funcionário 50%","Cancelado em","Motivo"],...todos.map(o=>[o.placa,o.modelo,o.km,o.cliente,dt(o.entrada),dt(o.saida),o.defeito,o.servico,o.saida?String(o.valor).replace(".",","):"",o.pagamento,o.obs,o.mecanico,...[o.maoObra,o.pecas,o.maoObra!=null&&nomeMec(o)?Math.round(o.maoObra*50)/100:null].map(v=>v==null?"":String(v).replace(".",",")),dt(o.cancelado?.em),o.cancelado?.motivo])];
+  try{await downloads.save({filename:`relatorio ${periodo} ${$("ref").value}.csv`,data:"\ufeff"+l.map(r=>r.map(cel).join(";")).join("\r\n")})}catch{aviso("A planilha não foi baixada.")}
+ }
+});
+
+dlg.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const f=e.target,o=ordens.find(x=>x.id===f.dataset.id);if(!o)return;
+ const d=Object.fromEntries(new FormData(f));
+ const n={...o,...d};
+ if(f.dataset.tipo==="cancelar"){n.cancelado={em:Date.now(),motivo:d.motivo.trim(),por:d.por.trim()};delete n.motivo;delete n.por;if(!n.cancelado.motivo)return}
+ if("maoObra" in d){n.maoObra=Number(d.maoObra);n.pecas=Number(d.pecas);n.valor=Math.round((n.maoObra+n.pecas)*100)/100}
+ if(d.placa)n.placa=norm(d.placa);
+ if(f.dataset.tipo==="saida"){n.saida=Date.now();const t=new Date(),p2=v=>String(v).padStart(2,"0");n.num=`${p2(t.getFullYear()%100)}${p2(t.getMonth()+1)}${p2(t.getDate())}-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}`;
+  if(!admin()){n.mecanico=eu.nome;n.mecanicoUid=eu.id}}
+ const bt=f.querySelector(".btn.main");bt.disabled=true;
+ try{await salvar(n);dlg.close();if(f.dataset.tipo==="saida"||f.dataset.tipo==="recibo")recibo(n);if(f.dataset.tipo==="recibo")$("msg").textContent="Recibo atualizado."}catch{dlg.close();falha()}
+});
+
+$("fEntrada").addEventListener("submit",async e=>{
+ e.preventDefault();if(!db)return;
+ const p=norm($("placa").value);
+ if(p.length!==7){$("conhecido").textContent="A placa precisa ter 7 letras e números.";return}
+ if(ordens.some(o=>o.placa===p&&!o.saida&&!o.cancelado)){$("conhecido").textContent="Esse carro já está na oficina. Registre a saída antes de uma nova entrada.";return}
+ const o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),placa:p,entrada:Date.now(),saida:null};
+ ["mecanico","modelo","cor","ano","km","cliente","telefone","defeito"].forEach(k=>o[k]=$(k).value.trim());
+ o.mecanicoUid=chaveMec(o)===chaveMec({mecanico:eu.nome})?eu.id:null;
+ if(!admin()&&!o.mecanicoUid)o.mecanico="";
+ $("bEntrar").disabled=true;
+ try{await salvar(o);e.target.reset();$("conhecido").textContent="Entrada registrada. Para finalizar o serviço, abra a aba Saída."}catch{falha()}
+ $("bEntrar").disabled=false;
+});
+$("placa").addEventListener("input",()=>{
+ const p=norm($("placa").value);
+ const u=ordens.filter(o=>o.placa===p).sort((a,b)=>b.entrada-a.entrada)[0];
+ if(u){["modelo","cor","ano","cliente","telefone"].forEach(k=>$(k).value=u[k]||"");$("conhecido").textContent="Carro já cadastrado. Dados preenchidos."}
+ else $("conhecido").textContent="";
+});
+$("busca").addEventListener("input",desenharBusca);
+$("filtro").addEventListener("change",desenhar);
+$("fRel").addEventListener("change",desenharRel);
+$("ref").addEventListener("input",desenharRel);
+const h=new Date(),z=n=>String(n).padStart(2,"0");
+$("ref").value=`${h.getFullYear()}-${z(h.getMonth()+1)}-${z(h.getDate())}`;
+
+function desenharUsuarios(){
+ $("equipeAdm").innerHTML=!admin()?"":usuarios.filter(u=>u.id!==eu.id).map(u=>`<div class="card row between"><span><b>${esc(u.nome)}</b> <span class="muted">${esc(u.email)} · ${u.ativo?"liberado":"aguardando liberação"}</span></span><button class="btn ${u.ativo?"del":"main"}" data-user="${esc(u.id)}">${u.ativo?"Bloquear":"Liberar acesso"}</button></div>`).join("");
+}
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-user]");if(!b)return;
+ const u=usuarios.find(x=>x.id===b.dataset.user);
+ try{await db.doc("usuarios/"+u.id).update({ativo:!u.ativo})}catch{falha()}
+});
+const erro=()=>aviso("Não foi possível carregar os dados. Confira a internet e as regras do Firestore.");
+function ligar(){
+ nav(true);$("eu").value=eu.nome;$("eu").readOnly=true;$("quem").textContent=eu.nome+(admin()?" · administrador":"");
+ const col=db.collection("ordens"),partes=[];
+ const consultas=admin()?[col]:[col.where("saida","==",null),col.where("mecanicoUid","==",eu.id)];
+ consultas.forEach((q,i)=>parar.push(q.onSnapshot(s=>{
+  partes[i]=s.docs.map(d=>({...d.data(),id:d.id}));
+  ordens=[...new Map(partes.flat().map(o=>[o.id,o])).values()];
+  aviso("");$("bEntrar").disabled=false;desenhar();
+ },erro)));
+ if(admin()){
+  parar.push(db.collection("caixas").onSnapshot(s=>{caixas=s.docs.map(d=>d.data());desenharRel()},erro));
+  parar.push(db.collection("usuarios").onSnapshot(s=>{usuarios=s.docs.map(d=>({...d.data(),id:d.id}));desenharUsuarios();desenhar()},erro));
+ }
+}
+const nav=v=>document.querySelector("nav").hidden=!v;
+if(!window.firebase||!window.FIREBASE_CONFIG?.apiKey){$("lMsg").textContent="Falta configurar o arquivo config.js ou não há internet."}
+else{
+ firebase.initializeApp(window.FIREBASE_CONFIG);
+ const auth=firebase.auth();db=firebase.firestore();
+ const msg=t=>$("lMsg").textContent=t;
+ let nomeNovo="";
+ $("login").addEventListener("submit",async e=>{e.preventDefault();msg("Entrando…");
+  try{await auth.signInWithEmailAndPassword($("lEmail").value.trim(),$("lSenha").value);msg("")}catch(err){msg("E-mail ou senha incorretos. ("+(err?.code||"erro")+")")}});
+ $("bCriar").addEventListener("click",async()=>{
+  nomeNovo=$("lNome").value.trim();
+  if(!nomeNovo||!$("lEmail").value||$("lSenha").value.length<6){msg("Preencha nome, e-mail e uma senha de 6 caracteres ou mais.");return}
+  try{await auth.createUserWithEmailAndPassword($("lEmail").value.trim(),$("lSenha").value)}catch(err){msg("Não foi possível criar o acesso. ("+(err?.code||"erro")+")")}
+ });
+ $("bSair").addEventListener("click",()=>auth.signOut().then(()=>location.reload()));
+ auth.onAuthStateChanged(user=>{
+  parar.forEach(f=>f());parar=[];
+  if(!user){$("login").hidden=false;document.querySelector("main").hidden=true;nav(false);return}
+  const ref=db.doc("usuarios/"+user.uid);
+  let ligado=false;
+  const fim=ref.onSnapshot(async d=>{
+   if(!d.exists){
+    try{await ref.set({nome:nomeNovo||$("lNome").value.trim()||user.email.split("@")[0],email:user.email,admin:false,ativo:false})}catch{msg("Não foi possível criar o cadastro. Confira as regras do Firestore.")}
+    return;
+   }
+   const u={id:user.uid,...d.data()};
+   if(!u.ativo){msg("Cadastro criado. Aguarde o administrador liberar seu acesso.");if(ligado)location.reload();return}
+   if(ligado)return;
+   ligado=true;eu=u;usuarios=[u];$("login").hidden=true;document.querySelector("main").hidden=false;ligar();
+  },()=>msg("Não foi possível ler seu cadastro. Confira as regras do Firestore."));
+  parar.push(fim);
+ });
+}
+</script>
+</body></html>
